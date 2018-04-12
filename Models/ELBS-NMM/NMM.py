@@ -1,9 +1,9 @@
 import numpy as np
 import matplotlib.pyplot as plt
+import scipy.signal as signal
 class NMM:
     def __init__(self):
         self.i = 0 #timestep index
-        
         self.setModelParams() #model parameters from Wendling 2000, Bio Cybernetics
         self.setRunParams() #parameters for running simulation
         
@@ -69,5 +69,8 @@ class NMM:
             
     def plotLFP(self):
         plt.plot(self.LFP)
-        plt.pause(.2)
         plt.show()
+
+    def PSD(self):
+        self.f, self.Pxx = signal.welch(self.LFP,1/self.dt)
+        plt.plot(self.f,100*self.Pxx/sum(self.Pxx))
