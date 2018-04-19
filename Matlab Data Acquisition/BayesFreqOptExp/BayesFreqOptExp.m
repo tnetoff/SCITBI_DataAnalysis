@@ -10,11 +10,15 @@ classdef BayesFreqOptExp < handle
         expNum
         channels
         blankLength = 0.025;
-        freqBounds = [0.25,10];
+        numFreqResponsePoints = 15;
+        freqBounds = [0.25,5];
+        numSeedPoints = 4;
+        seedPointMethod = 'parameterScaling';
+        numBayesEvaluations = 15;
         bayesGain = 10e6; % matlab bayesopt doesn't work well with very small quantities
         data
         version = 1.0;
-        
+        acqFunNum = 3; %acqFunNum, 1-3, chooses between these options:1='expected-improvement',2='probability-of-improvement',3='lower-confidence-bound'
     end
     properties (Constant)
         triggerVoltage = 5; %logic level for stimulator
@@ -30,7 +34,8 @@ classdef BayesFreqOptExp < handle
         rate = 10000;
         numIn
         numOut
-        freqStimMeasurePowerLength = 30;
+        freqStimMeasurePowerLength = 60;
+        freqVecInterleaveIndex
         acqFuns = {'expected-improvement','probability-of-improvement','lower-confidence-bound'};
         numBaseline = 0;
         numFreqResponse = 0;
@@ -84,6 +89,7 @@ classdef BayesFreqOptExp < handle
     methods
         function saveExp(obj)
             if(obj.saveDir)
+                %add check for existing experiment data/number
                 fn = strcat('BayesFreqOpt-v',num2str(obj.version),'-ex',num2str(obj.expNum));
                 mkdir(obj.saveDir)
                 save(strcat(obj.saveDir,'\',fn),'obj')
@@ -144,7 +150,7 @@ classdef BayesFreqOptExp < handle
             plot(time,dataIn)
             
         end
-        function freqResponse(obj,varargin)
+        function freqResponse(obj,varargin) %don't use for now, rewriting to interleave freqResp measurement during bayesopt
             %specify frequencies with extra input
             
             obj.numFreqResponse = obj.numFreqResponse + 1;
@@ -152,7 +158,7 @@ classdef BayesFreqOptExp < handle
             if(nargin > 1)
                 freqVec = varargin{1};
             else
-                freqVec = logspace(log10(obj.freqBounds(1)),log10(obj.freqBounds(2)),10);
+                freqVec = logspace(log10(obj.freqBounds(1)),log10(obj.freqBounds(2)),obj.numFreqResponsePoints);
             end
             freqVec = freqVec(randperm(length(freqVec)));
             obj.data.freqResp(obj.numFreqResponse).freqs = freqVec;
@@ -174,15 +180,15 @@ classdef BayesFreqOptExp < handle
                 disp('Bayes Mode')
                 %                 [dataIn,time] = obj.singleTrigger(obj.freqStimMeasurePowerLength);
                 [output,blankingVec] = obj.generateFreqOutput(freq.freq);
-%                 output = [output;zeros(15*obj.rate,1)];
-%                 blankingVec = [blankingVec;ones(15*obj.rate,1)];
+                %                 output = [output;zeros(15*obj.rate,1)];
+                %                 blankingVec = [blankingVec;ones(15*obj.rate,1)];
                 disp(strcat('Stimulation frequency = ',num2str(freq.freq),'Hz'))
                 while(~recCheck)
                     queueOutputData(obj.session,output);
                     [dataIn,time] = obj.session.startForeground;
                     blankedLFP = dataIn(:,1).*blankingVec;
                     freqData = var(blankedLFP(blankedLFP~=0)) * obj.bayesGain;
-%                     freqData = var(dataIn(end-15*obj.rate:end,1))*obj.bayesGain;
+                    %                     freqData = var(dataIn(end-15*obj.rate:end,1))*obj.bayesGain;
                     figure,plot(time,dataIn(:,1),time,dataIn(:,1).*blankingVec);
                     recCheck = input('Is this measurement ok? 1 = yes, 0 = no');
                 end
@@ -203,18 +209,80 @@ classdef BayesFreqOptExp < handle
             end
             
         end
-        function bayesFreqOpt(obj,acqFunNum, varargin)
-            %acqFunNum, 1-3, chooses between these options:1='expected-improvement',2='probability-of-improvement',3='lower-confidence-bound'
-            %use varargin to define bounds (default = [0.5,15]
-            if(nargin > 2)
-                obj.freqBounds = varargin{1};
+        function freqData = freqStimMeasurePowerInterleave(obj,freq)
+            recCheck = false;
+            disp('Bayes/FreqResp Interleave')
+            [bayesOutput,blankingVec] = obj.generateFreqOutput(freq.freq);
+            while(~recCheck)
+                disp('Bayes Measurement')
+                disp(strcat('Stimulation frequency = ',num2str(freq.freq),'Hz'))
+                queueOutputData(obj.session,bayesOutput);
+                [dataIn,time] = obj.session.startForeground;
+                blankedLFP = dataIn(:,1).*blankingVec;
+                freqData = var(blankedLFP(blankedLFP~=0)) * obj.bayesGain;
+                %                     freqData = var(dataIn(end-15*obj.rate:end,1))*obj.bayesGain;
+                figure,plot(time,dataIn(:,1),time,dataIn(:,1).*blankingVec);
+                recCheck = input('Is this measurement ok? 1 = yes, 0 = no');
             end
+            recCheck = false;
+            [freqRespOutput,blankingVec] = obj.generateFreqOutput(obj.data.bayes(obj.numBayes).freqRespVec(obj.freqVecInterleaveIndex));
+            while(~recCheck)
+                disp('Freq Resp Measurement')
+                disp(strcat('Stimulation frequency = ',num2str(obj.data.bayes(obj.numBayes).freqRespVec(obj.freqVecInterleaveIndex)),'Hz'))
+                queueOutputData(obj.session,freqRespOutput);
+                [dataIn,time] = obj.session.startForeground;
+                blankedLFP = dataIn(:,1).*blankingVec;
+                obj.data.bayes(obj.numBayes).freqRespPower(obj.freqVecInterleaveIndex) = var(blankedLFP(blankedLFP~=0)) * obj.bayesGain;
+                figure,plot(time,dataIn(:,1),time,dataIn(:,1).*blankingVec);
+                recCheck = input('Is this measurement ok? 1 = yes, 0 = no');
+            end
+            obj.freqVecInterleaveIndex = obj.freqVecInterleaveIndex + 1;
+        end
+        function seedTable = generateSeedPoints(obj)
+            %generates table of seed points using method specified in
+            %obj.seedPointsMethod
+            if(strcmp(obj.seedPointMethod,'parameterScaling')) %attempt to intellgently select initial points to define length and noise scale
+                mid = (obj.freqBounds(1)+obj.freqBounds(2))/2;
+                span = obj.freqBounds(2) - obj.freqBounds(1);
+                vec = [mid+span/10,mid-span/10,mid+span/10,mid-span/10];
+                seedTable = table(vec');
+                obj.numSeedPoints = 4;
+            elseif(strcmp(obj.seedPointMethod,'linspace')) %seed points spaced across bounds
+                seedTable = table(linspace(obj.freqBounds(1),obj.freqBounds(2),obj.numSeedPoints)');
+            elseif(strcmp(obj.seedPointMethod,'custom'))
+                vec = input('Type row vector of seed points');
+                seedTable = table(vec');
+                obj.numSeedPoints = length(vec);
+            else
+                fprintf(2,'seedPointMethod improperly defined.\n')
+                seedTable = -1; %should break call to bayesopt
+            end
+            
+        end
+        function bayesFreqOpt(obj)
             obj.numBayes = obj.numBayes + 1;
             freq = optimizableVariable('freq',obj.freqBounds,'Type','real','Transform','log');
             optFun = @(x)obj.freqStimMeasurePower(x);
-            results = bayesopt(optFun,freq,'AcquisitionFunctionName',obj.acqFuns{acqFunNum},'MaxObjectiveEvaluations',20);
+            seedTable = obj.generateSeedPoints;
+            results = bayesopt(optFun,freq,'AcquisitionFunctionName',obj.acqFuns{obj.acqFunNum},'MaxObjectiveEvaluations',obj.numBayesEvaluations,'NumSeedPoints',obj.numSeedPoints,'InitialX',seedTable);
             obj.data.bayes(obj.numBayes).results = results;
             obj.data.bayes(obj.numBayes).bayesGain = obj.bayesGain;
+        end
+        function bayesFreqOptInterleave(obj)
+            obj.numBayes = obj.numBayes + 1;
+            freq = optimizableVariable('freq',obj.freqBounds,'Type','real','Transform','log');
+            optFun = @(x)obj.freqStimMeasurePowerInterleave(x);
+            seedTable = obj.generateSeedPoints;
+            freqRespVec = logspace(log10(obj.freqBounds(1)),log10(obj.freqBounds(2)),obj.numBayesEvaluations);
+            obj.data.bayes(obj.numBayes).freqRespVec = freqRespVec(randperm(length(freqRespVec)));
+            obj.data.bayes(obj.numBayes).freqRespPower = zeros(size(freqRespVec));
+            obj.freqVecInterleaveIndex = 1;
+            results = bayesopt(optFun,freq,'AcquisitionFunctionName',obj.acqFuns{obj.acqFunNum},'MaxObjectiveEvaluations',obj.numBayesEvaluations,'NumSeedPoints',obj.numSeedPoints,'InitialX',seedTable);
+            obj.data.bayes(obj.numBayes).results = results;
+            obj.data.bayes(obj.numBayes).bayesGain = obj.bayesGain;
+            [obj.data.bayes(obj.numBayes).freqRespVec, sortIndex] = sort(obj.data.bayes(obj.numBayes).freqRespVec);
+            obj.data.bayes(obj.numBayes).freqRespPower = obj.data.bayes(obj.numBayes).freqRespPower(sortIndex);
+            figure,plot(obj.data.bayes(obj.numBayes).freqRespVec,obj.data.bayes(obj.numBayes).freqRespPower)
         end
         function [freqOut,blankingVec] = generateFreqOutput(obj,freq)
             freqOut = zeros(obj.freqStimMeasurePowerLength*obj.rate,1);
@@ -236,7 +304,6 @@ classdef BayesFreqOptExp < handle
             release(obj.session);
         end
     end
-    
     
     events
         ctsAcquireOn
