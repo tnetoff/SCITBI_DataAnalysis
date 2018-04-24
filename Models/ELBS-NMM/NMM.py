@@ -56,7 +56,12 @@ class NMM:
         self.numEPs = len(self.EPindex)
         self.EPmat = np.zeros((self.numSamplesEP,self.numEPs))
         for i in range(0,self.numEPs):
-            self.EPmat[:,i] = self.LFP[self.EPindex[i]:(self.EPindex[i]+self.numSamplesEP)] #bugged
+            self.EPmat[:,i] = self.LFP[self.EPindex[i]:(self.EPindex[i]+self.numSamplesEP)]
+        self.avgEP = np.mean(self.EPmat,axis=1)
+        
+    def NNEI(self):
+        self.collectEPs()
+        self.FT = np.fft.rfft(self.EPmat,axis=0)
             
     def sigmoid(self,v):
         return 2*self.e0/(1+np.exp(self.r*(self.v0-v)))
@@ -73,7 +78,8 @@ class NMM:
                 if(tCounter > (1/self.DBSfreq)): #time for next pulse
                     if(self.N - 1 - i > 2): #check for end of simulation
                         self.DBS[i] = self.DBSamp #first phase
-                        self.EPindex.append(i)
+                        if(i+self.numSamplesEP < self.tSpan / self.dt):
+                            self.EPindex.append(i)
                         self.DBS[i+1]  = -self.DBSamp #second phase
                         i += 1 #skip to next iteration
                         tCounter = self.dt #reset time, account for time of second phase
@@ -127,6 +133,7 @@ class NMM:
 def main():
     nmm = NMM()
     nmm.solve()
+    nmm.NNEI()
     nmm.plotLFP()
     nmm.PSD()
     return nmm
