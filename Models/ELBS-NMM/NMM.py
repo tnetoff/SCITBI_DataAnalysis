@@ -2,11 +2,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 import scipy.signal as signal
 class NMM:
-    def __init__(self):
+    def __init__(self,excitability):
         self.i = 0 #timestep index
-        self.setModelParams() #model parameters from Wendling 2000, Bio Cybernetics
+        self.setModelParams(excitability) #model parameters from Wendling 2000, Bio Cybernetics
         self.setRunParams() #parameters for running simulation
-        self.setDBSParams()
+        self.setDBSParams(6,6) #initial DBS params, call again to change for optimization
         
         self.LFP = np.zeros(self.initN + self.N) #preallocate generated potential data
         self.states = np.zeros((self.initN + self.N,6)) #states for 6d model
@@ -15,9 +15,15 @@ class NMM:
         self.linearMatrix = np.matrix([0,0,0,1,0,0, 0,0,0,0,1,0, 0,0,0,0,0,1, -self.a**2,0,0,-2*self.a,0,0, 0,-self.a**2,0,0,-2*self.a,0, 0,0,-self.b**2,0,0,-2*self.b])
         self.linearMatrix = self.linearMatrix.reshape(6,6)
         
-    def setModelParams(self):
+    def setModelParams(self,excitability):
         #Synaptic Gains
-        self.A = 3.25 #exc,mV
+        if(excitability == 0): #low
+            self.A = 3 #exc,mV
+        elif(excitability == 1): #med
+            self.A = 3.25
+        elif(excitability == 2): #high
+            self.A = 3.5
+        
         self.B = 22 #inh, mV
         
         #Time constants
@@ -39,30 +45,41 @@ class NMM:
         self.e0 = 2.5 #s^-1
         self.r = 0.56 #mV
         
-    def setDBSParams(self):
-        self.DBSamp = 10
-        self.DBSfreq = 5 #Hz
-        self.lengthEP = 0.125 #length of evoked potential to store (s)
+    def setDBSParams(self,amp,freq):
+        self.DBSamp = amp
+        self.DBSfreq = freq #Hz
+        #self.lengthEP = 0.125 #length of evoked potential to store (s)
+        self.lengthEP = 1/self.DBSfreq
         self.numSamplesEP = int(np.ceil(self.lengthEP / self.dt))
         
     def setRunParams(self):
         self.dt = 1e-3 #timestep, s
-        self.tSpan = 10 #total sim time, s
+        self.tSpan = 500 #total sim time, s
         self.initRun = 0.5 #time to allow transients to settle
         self.N = int(np.ceil(self.tSpan / self.dt)) #total number of timesteps
         self.initN = int(np.ceil(self.initRun / self.dt))
         
     def collectEPs(self):
+        numEP2Ignore = 10
+        ignore = self.EPindex[0:numEP2Ignore]
+        for i in ignore:
+            self.EPindex.remove(i)
+        
         self.numEPs = len(self.EPindex)
         self.EPmat = np.zeros((self.numSamplesEP,self.numEPs))
         for i in range(0,self.numEPs):
             self.EPmat[:,i] = self.LFP[self.EPindex[i]:(self.EPindex[i]+self.numSamplesEP)]
-        self.avgEP = np.mean(self.EPmat,axis=1)
         
     def NNEI(self):
         self.collectEPs()
-        self.FT = np.fft.rfft(self.EPmat,axis=0)
-            
+        #self.FT = np.fft.rfft(self.EPmat,axis=0)
+        #self.freqs = np.fft.rfftfreq(self.numSamplesEP,self.dt)
+        k = self.DBSfreq * self.dt * self.numSamplesEP     
+        self.kDFT = np.zeros(self.numEPs,dtype=complex)
+        for i in range(0,self.numEPs):
+            self.kDFT[i] = np.sum(self.EPmat[:,i] * np.exp(-1j * 2 * np.pi * k * np.arange(0,self.numSamplesEP) / self.numSamplesEP))
+        self.NNEI = 1 - np.absolute(np.mean(self.kDFT / np.absolute(self.kDFT)))
+    
     def sigmoid(self,v):
         return 2*self.e0/(1+np.exp(self.r*(self.v0-v)))
     
@@ -131,9 +148,25 @@ class NMM:
         plt.show()
         
 def main():
-    nmm = NMM()
+    nmm = NMM(1)
     nmm.solve()
     nmm.NNEI()
     nmm.plotLFP()
     nmm.PSD()
     return nmm
+
+def NNEItest():
+    nmm = NMM(0)
+    nmm.solve()
+    nmm.NNEI()
+    print(nmm.NNEI)
+    
+    nmm = NMM(1)
+    nmm.solve()
+    nmm.NNEI()
+    print(nmm.NNEI)
+    
+    nmm = NMM(2)
+    nmm.solve()
+    nmm.NNEI()
+    print(nmm.NNEI)
