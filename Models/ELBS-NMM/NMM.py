@@ -6,7 +6,7 @@ class NMM:
         self.i = 0 #timestep index
         self.setModelParams(excitability) #model parameters from Wendling 2000, Bio Cybernetics
         self.setRunParams() #parameters for running simulation
-        self.setDBSParams(6,6) #initial DBS params, call again to change for optimization
+        self.setDBSParams(5,6) #initial DBS params, call again to change for optimization
         
         self.LFP = np.zeros(self.initN + self.N) #preallocate generated potential data
         self.states = np.zeros((self.initN + self.N,6)) #states for 6d model
@@ -15,16 +15,19 @@ class NMM:
         self.linearMatrix = np.matrix([0,0,0,1,0,0, 0,0,0,0,1,0, 0,0,0,0,0,1, -self.a**2,0,0,-2*self.a,0,0, 0,-self.a**2,0,0,-2*self.a,0, 0,0,-self.b**2,0,0,-2*self.b])
         self.linearMatrix = self.linearMatrix.reshape(6,6)
         
-    def setModelParams(self,excitability):
+    def setModelParams(self,excitabilityRatio):
         #Synaptic Gains
-        if(excitability == 0): #low
-            self.A = 3 #exc,mV
-        elif(excitability == 1): #med
-            self.A = 3.25
-        elif(excitability == 2): #high
-            self.A = 3.5
-        
         self.B = 22 #inh, mV
+        Adefault = 3.25
+        defaultRatio = Adefault/self.B
+        spread = .078
+        if(excitabilityRatio == 0):
+            self.A = defaultRatio * (1-spread) * self.B
+        elif(excitabilityRatio == 1):
+            self.A = Adefault
+        elif(excitabilityRatio == 2):
+            self.A = defaultRatio * (1+spread) * self.B
+        
         
         #Time constants
         self.a = 100 #membrane time const, s^-1
@@ -45,6 +48,8 @@ class NMM:
         self.e0 = 2.5 #s^-1
         self.r = 0.56 #mV
         
+        self.LFPgain = 20
+        
     def setDBSParams(self,amp,freq):
         self.DBSamp = amp
         self.DBSfreq = freq #Hz
@@ -54,7 +59,7 @@ class NMM:
         
     def setRunParams(self):
         self.dt = 1e-3 #timestep, s
-        self.tSpan = 500 #total sim time, s
+        self.tSpan = 5 #total sim time, s
         self.initRun = 0.5 #time to allow transients to settle
         self.N = int(np.ceil(self.tSpan / self.dt)) #total number of timesteps
         self.initN = int(np.ceil(self.initRun / self.dt))
@@ -79,6 +84,7 @@ class NMM:
         for i in range(0,self.numEPs):
             self.kDFT[i] = np.sum(self.EPmat[:,i] * np.exp(-1j * 2 * np.pi * k * np.arange(0,self.numSamplesEP) / self.numSamplesEP))
         self.NNEI = 1 - np.absolute(np.mean(self.kDFT / np.absolute(self.kDFT)))
+        return self.NNEI
     
     def sigmoid(self,v):
         return 2*self.e0/(1+np.exp(self.r*(self.v0-v)))
@@ -113,7 +119,7 @@ class NMM:
         self.states[self.i+1,3] += self.A * self.a * self.sigmoid(self.states[self.i,1]-self.states[self.i,2] + self.DBS[self.i+1]) * self.dt
         self.states[self.i+1,4] += self.A * self.a * self.C2 * self.sigmoid(self.C1 * self.states[self.i,0] + self.DBS[self.i+1]) * self.dt
         self.states[self.i+1,5] += self.B * self.b * self.C4 * self.sigmoid(self.C3 * self.states[self.i,0] + self.DBS[self.i+1]) * self.dt
-        self.LFP[self.i+1] = self.states[self.i+1,1] - self.states[self.i+1,2]
+        self.LFP[self.i+1] = (self.states[self.i+1,1] - self.states[self.i+1,2])*self.LFPgain
         self.i += 1
         
     def solve(self):
@@ -155,18 +161,41 @@ def main():
     nmm.PSD()
     return nmm
 
-def NNEItest():
-    nmm = NMM(0)
-    nmm.solve()
-    nmm.NNEI()
-    print(nmm.NNEI)
+def NNEItest(amp,freq):
+    NNEIs = np.zeros(3)
+    for i in range(0,3):
+        nmm = NMM(i)
+        nmm.setDBSParams(amp,freq)
+        nmm.solve()
+        NNEIs[i] = nmm.NNEI()
+
+    print('NNEIs = ' + str(NNEIs))
+    height = NNEIs[2] - NNEIs[0]
+    midpoint = (NNEIs[0] + NNEIs[2])/2
+    midpointDistance = 1-np.absolute(midpoint-NNEIs[1])/height
     
-    nmm = NMM(1)
-    nmm.solve()
-    nmm.NNEI()
-    print(nmm.NNEI)
+    heightCoeff = 3
+    heightValue = height * heightCoeff
     
-    nmm = NMM(2)
-    nmm.solve()
-    nmm.NNEI()
-    print(nmm.NNEI)
+    midpointDistanceCoeff = 1
+    midpointDistanceValue = midpointDistance * midpointDistanceCoeff
+    
+
+    print('height = ' + str(height) + ', value = ' + str(heightValue))
+    print('midDistance = ' + str(midpointDistance) + ', value = ' + str(midpointDistanceValue))
+    objective = -heightValue * midpointDistanceValue
+    print('objective = ' + str(objective))
+    plt.figure()
+    plt.plot(NNEIs,'ro-',linewidth = 2.0)
+    plt.axis([0, 2, 0, 1])
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
+    
