@@ -1,0 +1,6 @@
+freqBounds = [1,40];
+ampBounds = [1, 9];
+freq = optimizableVariable('freq',freqBounds);
+amp = optimizableVariable('amp',ampBounds);
+acqFun = 'expected-improvement';
+results = bayesopt(@nmmBayesoptInput,[freq,amp],'AcquisitionFunctionName',acqFun,'MaxOBjectiveEvaluations',);
