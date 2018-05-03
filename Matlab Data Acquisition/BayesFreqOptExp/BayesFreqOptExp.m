@@ -11,11 +11,11 @@ classdef BayesFreqOptExp < handle
         channels
         blankLength = 0.025;
         numFreqResponsePoints = 15;
-        freqBounds = [0.25,5];
+        freqBounds = [0.5,5];
         numSeedPoints = 4;
-        seedPointMethod = 'parameterScaling';
+        seedPointMethod = 'linspace';
         numBayesEvaluations = 15;
-        bayesGain = 10e6; % matlab bayesopt doesn't work well with very small quantities
+        bayesGain = 10e5; % matlab bayesopt doesn't work well with very small quantities
         data
         version = 1.0;
         acqFunNum = 3; %acqFunNum, 1-3, chooses between these options:1='expected-improvement',2='probability-of-improvement',3='lower-confidence-bound'
@@ -147,7 +147,7 @@ classdef BayesFreqOptExp < handle
             [dataIn,time] = obj.session.startForeground;
             varargout{1} = dataIn;
             varargout{2} = time;
-            plot(time,dataIn)
+            plot(time,dataIn(:,1))
             
         end
         function freqResponse(obj,varargin) %don't use for now, rewriting to interleave freqResp measurement during bayesopt
