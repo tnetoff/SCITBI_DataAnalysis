@@ -5,6 +5,10 @@
 %TO DO
 %background acquisition
 %downsample for storage
+%stimulation energy penalty
+%discretize
+%plot brute force points
+%plus acqFun, exploration ratio
 
 classdef BayesOptExp < ExpBaseClass
     properties
@@ -55,6 +59,11 @@ classdef BayesOptExp < ExpBaseClass
             obj.optimizedVars = vars;
             obj.bounds = bounds;
             obj.transforms = transforms;
+        end
+        
+        function plotBruteForceResults2D(points,power)
+            points = points{:};
+            
         end
     end
     methods
@@ -241,10 +250,6 @@ classdef BayesOptExp < ExpBaseClass
             if(obj.numVars == 2)
 %             obj.plotBruteForceResults2D(obj.data.bayes(obj.numBayes).bruteForcePoints,obj.data.bayes(obj.numBayes).bruteForcePower);
             end
-        end
-        function plotBruteForceResults2D(obj,points,power)
-            points = points{:};
-            
         end
     end
 end
