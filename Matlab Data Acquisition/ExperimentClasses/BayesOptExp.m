@@ -28,6 +28,7 @@ classdef BayesOptExp < ExpBaseClass
         interleaveIndex
         acqFuns = {'expected-improvement','probability-of-improvement','lower-confidence-bound'};
         numBayes = 0;
+        numSzrTrials = 0;
     end
     properties(Constant)
         optimizableVars  = {'frequency','pulseWidth','amplitude'}; %useable names for optimizable variables
@@ -60,37 +61,8 @@ classdef BayesOptExp < ExpBaseClass
             obj.bounds = bounds;
             obj.transforms = transforms;
         end
-        
-        function plotBruteForceResults2D(points,power)
-            points = points{:};
-            
-        end
     end
     methods
-        function freqResponse(obj,varargin) %don't use for now, rewriting to interleave freqResp measurement during bayesopt
-            %specify frequencies with extra input
-            
-            obj.numFreqResponse = obj.numFreqResponse + 1;
-            %Generate frequencies and shuffle
-            if(nargin > 1)
-                freqVec = varargin{1};
-            else
-                freqVec = logspace(log10(obj.freqBounds(1)),log10(obj.freqBounds(2)),obj.numFreqResponsePoints);
-            end
-            freqVec = freqVec(randperm(length(freqVec)));
-            obj.data.freqResp(obj.numFreqResponse).freqs = freqVec;
-            obj.data.freqResp(obj.numFreqResponse).rate = obj.rate;
-            for i = 1:length(freqVec)
-                freqData = obj.freqStimMeasurePower(freqVec(i));
-                disp("Power = "),freqData.power
-                obj.data.freqResp(obj.numFreqResponse).power(i) = freqData.power;
-                obj.data.freqResp(obj.numFreqResponse).LFP(i) = {freqData.LFP};
-                obj.data.freqResp(obj.numFreqResponse).stim(i) = {freqData.stim};
-                obj.data.freqResp(obj.numFreqResponse).time(i) = {freqData.time};
-                
-            end
-            %should plot response surface
-        end
         function pwrMeas = measurePowerInterleave(obj,stimParams)
             %Takes a measurement at input frequency and displays other
             %parameters to be set. Then takes interleaved brute force
@@ -104,7 +76,7 @@ classdef BayesOptExp < ExpBaseClass
             while(~recCheck)
                 disp('Bayes Measurement')
                 for i = 1:obj.numVars
-                disp(strcat(stimParams.Properties.VariableNames{1,i},' = ',num2str(stimParams{1,i})))
+                    disp(strcat(stimParams.Properties.VariableNames{1,i},' = ',num2str(stimParams{1,i})))
                 end
                 input('Enter anything to proceed')
                 queueOutputData(obj.session,bayesOutput);
@@ -121,11 +93,11 @@ classdef BayesOptExp < ExpBaseClass
             recCheck = false;
             freqIndex = find(strcmp(obj.optimizedVars,'frequency'));
             point = obj.bruteForcePoints{obj.bruteForceShuffle(obj.interleaveIndex)};
-            [bruteForceOutput,blankingVec] = obj.generateOutput(point(freqIndex)); 
+            [bruteForceOutput,blankingVec] = obj.generateOutput(point(freqIndex));
             while(~recCheck)
                 disp('Brute Force Measurement')
                 for i = 1:obj.numVars
-                disp(strcat(stimParams.Properties.VariableNames{1,i},' = ',num2str(point(i))))
+                    disp(strcat(stimParams.Properties.VariableNames{1,i},' = ',num2str(point(i))))
                 end
                 input('Enter anything to proceed')
                 queueOutputData(obj.session,bruteForceOutput);
@@ -163,7 +135,7 @@ classdef BayesOptExp < ExpBaseClass
                     varPoints(1,i) = middle(i) - step(i);
                     varPoints(2,i) = middle(i) + step(i);
                     if(strcmp(obj.transforms{i},'log'))
-                       varPoints(:,i) = exp(varPoints(:,i)); 
+                        varPoints(:,i) = exp(varPoints(:,i));
                     end
                 end
                 if(obj.numVars == 1)
@@ -172,17 +144,17 @@ classdef BayesOptExp < ExpBaseClass
                 elseif(obj.numVars == 2)
                     [X,Y] = ndgrid(varPoints(:,1),varPoints(:,2));
                     for i = 1:numel(X)
-                       seedPoints(i,1) = X(i);
-                       seedPoints(i,2) = Y(i);
+                        seedPoints(i,1) = X(i);
+                        seedPoints(i,2) = Y(i);
                     end
-                                %convert to table
+                    %convert to table
                     seedTable = table(seedPoints(:,1),seedPoints(:,2));
                 elseif(obj.numVars == 3)
                     [X,Y,Z] = ndgrid(varPoints(:,1),varPoints(:,2),varPoints(:,3));
                     for i = 1:numel(X)
-                       seedPoints(i,1) = X(i);
-                       seedPoints(i,2) = Y(i);
-                       seedPoints(i,3) = Z(i);
+                        seedPoints(i,1) = X(i);
+                        seedPoints(i,2) = Y(i);
+                        seedPoints(i,3) = Z(i);
                     end
                     seedTable = table(seedPoints(:,1),seedPoints(:,2),seedPoints(:,3));
                 end
@@ -191,7 +163,7 @@ classdef BayesOptExp < ExpBaseClass
                 disp('Can''t generate correct number of seed points, input points manually\n')
                 %not implemented
             end
-
+            
         end
         function generateBruteForcePoints(obj)
             if(obj.numVars == 1)
@@ -205,7 +177,7 @@ classdef BayesOptExp < ExpBaseClass
                     [X,Y] = meshgrid(linspace(bounds1(1),bounds1(2),sideLength),linspace(bounds2(1),bounds2(2),sideLength));
                     obj.bruteForcePoints = cell(obj.numBruteForceSamples,1);
                     for i = 1:numel(X)
-                       obj.bruteForcePoints(i) = {[X(i),Y(i)]};
+                        obj.bruteForcePoints(i) = {[X(i),Y(i)]};
                     end
                 else
                     fprintf(2,'Set numBruteForceSamples to square number')
@@ -221,11 +193,22 @@ classdef BayesOptExp < ExpBaseClass
                     bounds3 = obj.bounds{3};
                     [X,Y,Z] = meshgrid(linspace(bounds1(1),bounds1(2),sideLength),linspace(bounds2(1),bounds2(2),sideLength),linspace(bounds3(1),bounds3(2),sideLength));
                     for i = 1:numel(X)
-                       obj.bruteForcePoints(obj.numBayes,i) = {X(i),Y(i),Z(i)};
+                        obj.bruteForcePoints(obj.numBayes,i) = {X(i),Y(i),Z(i)};
                     end
                 end
             end
             obj.bruteForceShuffle = randperm(obj.numBruteForceSamples);
+        end
+        function szrTrial(obj,freq,label)
+            %label is a string, 'bayes', 'bruteForce', or 'noStim'
+            [szrTrialOutput, ~] = obj.generateOutput(freq);
+            input('Set stimulator to desired settings')
+            queueOutputData(obj.session,szrTrialOutput);
+            [dataIn,time] = obj.session.startForeground;
+            obj.numSzrTrials = obj.numSzrTrials + 1;
+            obj.data.szrTrial(obj.numSzrTrials).LFP = dataIn;
+            obj.data.szrTrial(obj.numSzrTrials).time = time;
+            obj.data.szrTrial(obj.numSzrTrials).label = label;
         end
         function bayesOptInterleave(obj)
             obj.numBayes = obj.numBayes + 1; %for indexing data structure
@@ -248,8 +231,24 @@ classdef BayesOptExp < ExpBaseClass
             obj.data.bayes(obj.numBayes).bruteForcePower = obj.data.bayes(obj.numBayes).bruteForcePower(sortIndex);
             obj.data.bayes(obj.numBayes).bruteForcePoints = obj.bruteForcePoints;
             if(obj.numVars == 2)
-%             obj.plotBruteForceResults2D(obj.data.bayes(obj.numBayes).bruteForcePoints,obj.data.bayes(obj.numBayes).bruteForcePower);
+                %             obj.plotBruteForceResults2D(obj.data.bayes(obj.numBayes).bruteForcePoints,obj.data.bayes(obj.numBayes).bruteForcePower);
             end
+        end
+        function plotBruteForceResults2D(obj,points,power)
+            %only works with grid points
+            pts = zeros(obj.numBruteForceSamples,obj.numVars); %store points extract from cell "points"
+            for i = 1:obj.numBruteForceSamples
+                pts(i,:) = points{i};
+            end
+            d1 = unique(pts(:,1));
+            d2 = unique(pts(:,2));
+            sidelength = length(d1);
+            pwrMat = zeros(sidelength);
+            for i = 1:sidelength
+                pwrMat(i,:) = power(1:sidelength);
+                power(1:sidelength) = [];
+            end
+            surf(d1,d2,pwrMat)
         end
     end
 end
