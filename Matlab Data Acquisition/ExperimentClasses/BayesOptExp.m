@@ -231,7 +231,7 @@ classdef BayesOptExp < ExpBaseClass
             obj.data.bayes(obj.numBayes).bruteForcePower = obj.data.bayes(obj.numBayes).bruteForcePower(sortIndex);
             obj.data.bayes(obj.numBayes).bruteForcePoints = obj.bruteForcePoints;
             if(obj.numVars == 2)
-                %             obj.plotBruteForceResults2D(obj.data.bayes(obj.numBayes).bruteForcePoints,obj.data.bayes(obj.numBayes).bruteForcePower);
+                obj.plotBruteForceResults2D(obj.data.bayes(obj.numBayes).bruteForcePoints,obj.data.bayes(obj.numBayes).bruteForcePower);
             end
         end
         function plotBruteForceResults2D(obj,points,power)
