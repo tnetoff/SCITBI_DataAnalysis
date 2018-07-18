@@ -5,8 +5,8 @@ classdef ExpBaseClass < handle
         expNum
         channels
         blanking = true;
-        blankLength = 0.025;
-        measurementLength = 30;
+        blankLength = 0.1;
+        measurementLength = 60;
         data
     end
     properties (Constant)
@@ -79,10 +79,6 @@ classdef ExpBaseClass < handle
                 disp('Object has been loaded from storage. Create new experiment object to collect and save more data')
             end
         end
-        function toggleCtsAcquire(obj)
-            %unimplemented
-            return
-        end
         function changeRate(obj,newRate)
             obj.session.Rate = newRate;
             obj.rate = newRate;
@@ -102,7 +98,7 @@ classdef ExpBaseClass < handle
             obj.data.baseline(obj.numBaseline).rate = obj.rate;
             figure,plot(time,dataIn(:,1))          
         end
-        function varargout = singleTrigger(obj,varargin)
+        function singleTrigger(obj,varargin)
             %single trigger pulse, record response to optimize electrode
             %placement and stim settings
             
@@ -116,15 +112,24 @@ classdef ExpBaseClass < handle
             output(obj.singleTriggerDelay*obj.rate,1) = obj.triggerVoltage; %fix indexing
             queueOutputData(obj.session,output);
             [dataIn,time] = obj.session.startForeground;
-            varargout{1} = dataIn;
-            varargout{2} = time;
+%             varargout{1} = dataIn;
+%             varargout{2} = time;
+            figure
             plot(time,dataIn(:,1))
             
+        end
+        function blankingTest(obj,freq)
+            [output,blankingVec] = obj.generateOutput(freq);
+            queueOutputData(obj.session,output);
+            [dataIn,time] = obj.session.startForeground;
+            blankedLFP = dataIn(:,1).*blankingVec;
+            figure,plot(time,dataIn(:,1),time,blankedLFP);
         end
         function [stimTrigger,blankingVec] = generateOutput(obj,stimFreq)
             stimTrigger = zeros(obj.measurementLength*obj.rate,obj.numOut);
             blankingVec = ones(length(stimTrigger),1);
-            
+            if(stimFreq ~= 0)
+                
             i = 1;
             if(obj.blanking)
                 while(i < length(stimTrigger)) %generate stim triggers and blank out artifacts/EPs
@@ -141,6 +146,7 @@ classdef ExpBaseClass < handle
                     stimTrigger(i) = obj.triggerVoltage;
                     i = i + round(obj.rate/stimFreq);
                 end
+            end
             end
         end
         function delete(obj)
