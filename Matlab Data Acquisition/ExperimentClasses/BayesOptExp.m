@@ -282,7 +282,8 @@ classdef BayesOptExp < ExpBaseClass
             queueOutputData(obj.session,szrTrialOutput);
             [dataIn,time] = obj.session.startForeground;
             obj.numSzrTrials = obj.numSzrTrials + 1;
-            obj.data.szrTrial(obj.numSzrTrials).LFP = dataIn;
+            obj.data.szrTrial(obj.numSzrTrials).LFP = dataIn(:,1);
+            obj.data.szrTrial(obj.numSzrTrials).stim = szrTrialOutput;
             obj.data.szrTrial(obj.numSzrTrials).time = time;
             obj.data.szrTrial(obj.numSzrTrials).label = label;
             
